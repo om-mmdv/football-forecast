@@ -1,0 +1,15 @@
+# данные задания (тяжёлые, и публиковать их, скорее всего, нельзя)
+data/
+work/
+*.parquet
+*.tar
+# служебное
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
+look.py
+look_out.txt
+
+README_RU.md
+take_home.ipynb
