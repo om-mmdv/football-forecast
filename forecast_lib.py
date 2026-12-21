@@ -60,15 +60,25 @@ def rolling_team_features(T):
     return F
 
 
-def league_features(m):
-    """Средний уровень лиги до матча (экспоненциальное среднее по матчам лиги)."""
-    lm = m.sort_values(["kickoff_utc", "match_id"]).copy()
-    g = lm.groupby("league_id", sort=False)
-    for y in Y:
-        sh = g[y].shift(1)
-        lm["lg_" + y] = sh.groupby(lm["league_id"]).ewm(halflife=150, ignore_na=True).mean().reset_index(level=0, drop=True).reindex(lm.index)
-    lm["lg_n"] = g.cumcount()
-    return lm[["match_id"] + ["lg_" + y for y in Y] + ["lg_n"]]
+def league_features(m, lag_hours=3):
+    """Уровень лиги до матча: экспоненциальное среднее по матчам лиги, которые НАЧАЛИСЬ не позже чем за lag_hours
+    до данного матча (то есть к его старту уже сыграны и результат известен)."""
+    lm = m.sort_values(["kickoff_utc", "match_id"]).reset_index(drop=True)
+    kick = lm.kickoff_utc.values.astype("datetime64[ns]")
+    lag = np.timedelta64(int(lag_hours * 3600), "s")
+    n = len(lm)
+    out = {"lg_" + y: np.full(n, np.nan) for y in Y}
+    cnt = np.zeros(n)
+    for _, idx in lm.groupby("league_id", sort=False).indices.items():
+        k = kick[idx]                                        # по возрастанию
+        pos = np.searchsorted(k, k - lag, side="right") - 1  # последний уже сыгранный матч лиги
+        ok = pos >= 0
+        cnt[idx] = np.where(ok, pos + 1, 0)
+        for y in Y:
+            e = pd.Series(lm[y].values[idx]).ewm(halflife=150, ignore_na=True).mean().values
+            out["lg_" + y][idx] = np.where(ok, e[np.maximum(pos, 0)], np.nan)
+    res = pd.DataFrame(out); res.insert(0, "match_id", lm.match_id.values); res["lg_n"] = cnt
+    return res
 
 
 def build_matrix(hist, feed_pcs_df=None):
